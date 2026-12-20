@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { redact, untrusted } from "../security.ts";
+import { scanSecrets, untrusted } from "../security.ts";
 import { detectCommands, runTests } from "../testRunner.ts";
 import { diffAgainstBase } from "../workspace.ts";
 import { taskInstructions, touchesProtected, type WorkforceDeps } from "./deps.ts";
@@ -14,6 +14,31 @@ const TirionReview = z.object({
 
 const TEST_PATH = /(^|\/)(test|tests|__tests__|spec)\/|[._-](test|spec)\.[a-z]+$|_test\.(go|py)$|(^|\/)test_[^/]*\.py$/;
 const BLOCKING_SONAR = /^(BLOCKER|CRITICAL)$/;
+
+/**
+ * Scans only the lines a patch adds, per file. A real credential this process holds or a private key
+ * blocks anywhere; token-shaped strings block in source files but are surfaced as findings in test
+ * files, where fake keys are legitimate fixtures (e.g. tests for the redactor itself).
+ */
+export function secretCheck(patch: string): { blocking: string[]; fixtures: Array<{ file: string; count: number }> } {
+  const added = new Map<string, string[]>();
+  let file = "";
+  for (const line of patch.split("\n")) {
+    const header = /^\+\+\+ (?:b\/)?(.+)$/.exec(line);
+    if (header) file = header[1]!;
+    else if (line.startsWith("+") && file) added.set(file, [...(added.get(file) ?? []), line.slice(1)]);
+  }
+  const blocking: string[] = [];
+  const fixtures: Array<{ file: string; count: number }> = [];
+  for (const [f, lines] of added) {
+    const s = scanSecrets(lines.join("\n"));
+    if (s.known) blocking.push(`${f}: contains a real credential held by NightCrew`);
+    else if (s.privateKey) blocking.push(`${f}: contains a private key`);
+    else if (s.tokenShaped && !TEST_PATH.test(f)) blocking.push(`${f}: ${s.tokenShaped} token-shaped string(s) in a non-test file`);
+    else if (s.tokenShaped) fixtures.push({ file: f, count: s.tokenShaped });
+  }
+  return { blocking, fixtures };
+}
 
 type ReviewInput = { prepared: z.infer<typeof PreparedSchema>; investigation: z.infer<typeof InvestigationSchema>; quality: z.infer<typeof QualityReportSchema> };
 
@@ -41,8 +66,9 @@ export function createReviewer(deps: WorkforceDeps): AgentDefinition<ReviewInput
       checks.push({ name: "regression test added or changed", passed: testFiles.length > 0, detail: testFiles.join(", ") || "no test files in the diff" });
       const protectedHits = touchesProtected(diff.files, protectedPaths);
       checks.push({ name: "protected paths untouched", passed: protectedHits.length === 0, detail: protectedHits.join(", ") || `protected: ${protectedPaths.join(", ") || "none"}` });
-      const leaks = redact(diff.patch) !== diff.patch;
-      checks.push({ name: "no secrets in diff", passed: !leaks, detail: leaks ? "token-like strings found in the patch" : "clean" });
+      const secrets = secretCheck(diff.patch);
+      checks.push({ name: "no secrets in diff", passed: secrets.blocking.length === 0, detail: secrets.blocking.join("; ") || "clean" });
+      for (const note of secrets.fixtures) findings.push({ severity: "minor", file: note.file, detail: `${note.count} token-shaped string(s) added in a test file; confirm they are fake fixtures, not real credentials` });
       const ciTouched = diff.files.filter((f) => f.startsWith(".github/"));
       checks.push({ name: "CI configuration untouched", passed: ciTouched.length === 0, detail: ciTouched.join(", ") || "clean" });
 

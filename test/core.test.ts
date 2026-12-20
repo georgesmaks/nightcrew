@@ -7,6 +7,7 @@ import { TaskStore } from "../src/store.ts";
 import { assessIssue, mentionedFiles } from "../src/agents/issueResearcher.ts";
 import { buildRepoMap } from "../src/agents/repoAnalyst.ts";
 import { extractJson, parseResult } from "../src/tirion.ts";
+import { secretCheck } from "../src/agents/reviewer.ts";
 import type { Issue } from "../src/github.ts";
 
 describe("security", () => {
@@ -32,6 +33,25 @@ describe("security", () => {
     expect(env.FAKE_API_KEY).toBeUndefined();
     expect(env.GITHUB_TOKEN_TEST).toBeUndefined();
     expect(env.CI).toBe("true");
+  });
+});
+
+describe("reviewer secret check", () => {
+  const patch = (file: string, line: string) => `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -1 +1,2 @@\n ctx\n+${line}\n`;
+  const fake = "ghp_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789";
+
+  it("treats fake keys in test files as findings, not blockers", () => {
+    expect(secretCheck(patch("test/core.test.ts", `redact("${fake}")`))).toEqual({ blocking: [], fixtures: [{ file: "test/core.test.ts", count: 1 }] });
+  });
+
+  it("blocks token-shaped strings in source files and real credentials anywhere", () => {
+    expect(secretCheck(patch("src/a.ts", `const k = "${fake}"`)).blocking).toHaveLength(1);
+    registerSecret("real-credential-held-by-nightcrew");
+    expect(secretCheck(patch("test/a.test.ts", "x = 'real-credential-held-by-nightcrew'")).blocking[0]).toMatch(/real credential/);
+  });
+
+  it("ignores removed lines", () => {
+    expect(secretCheck(`+++ b/src/a.ts\n-const k = "${fake}"\n`)).toEqual({ blocking: [], fixtures: [] });
   });
 });
 

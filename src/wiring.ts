@@ -3,13 +3,14 @@ import type { Config } from "./config.ts";
 import { GitHubClient } from "./github.ts";
 import { analyze } from "./sonar.ts";
 import { TaskStore } from "./store.ts";
-import { registerSecret } from "./security.ts";
+import { registerEnvSecrets, registerSecret } from "./security.ts";
 import { budgetedTirion, type WorkforceDeps } from "./agents/deps.ts";
 
 /** Production wiring: the real Tirion CLI, SonarQube Cloud, GitHub, and the SQLite store. */
 export function createDeps(config: Config, env: NodeJS.ProcessEnv = process.env): WorkforceDeps {
   registerSecret(config.githubToken);
   registerSecret(config.sonarToken);
+  registerEnvSecrets(env);
   const store = new TaskStore(join(config.stateDirAbs, "nightcrew.db"));
   const sonarConfig = {
     token: config.sonarToken,

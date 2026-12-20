@@ -26,6 +26,30 @@ export function redact(text: string): string {
   return out;
 }
 
+export interface SecretScan {
+  /** A value registered with registerSecret (a real credential this process holds). */
+  readonly known: boolean;
+  /** A PEM private key block. */
+  readonly privateKey: boolean;
+  /** Strings shaped like a token (may be test fixtures). */
+  readonly tokenShaped: number;
+}
+
+/** Classifies secret-like content without revealing it. */
+export function scanSecrets(text: string): SecretScan {
+  const known = [...knownSecrets].some((s) => text.includes(s));
+  const privateKey = SECRET_PATTERNS[SECRET_PATTERNS.length - 1]!.test(text);
+  SECRET_PATTERNS[SECRET_PATTERNS.length - 1]!.lastIndex = 0;
+  let tokenShaped = 0;
+  for (const p of SECRET_PATTERNS.slice(0, -1)) tokenShaped += text.match(p)?.length ?? 0;
+  return { known, privateKey, tokenShaped };
+}
+
+/** Registers every credential-like environment value, so it is redacted and recognised as a real secret. */
+export function registerEnvSecrets(env: NodeJS.ProcessEnv): void {
+  for (const [k, v] of Object.entries(env)) if (/TOKEN|SECRET|PASSWORD|API_KEY|CREDENTIAL/i.test(k)) registerSecret(v);
+}
+
 /** Deep-redacts any JSON-like value. */
 export function redactValue<T>(value: T): T {
   if (typeof value === "string") return redact(value) as T;

@@ -282,7 +282,7 @@ export class Orchestrator {
       const gate = cp?.nextNodeIds.find((n) => n === PLAN_GATE || n === PUBLISH_GATE);
       return { status: gate === PUBLISH_GATE ? "awaiting_publish_approval" : "awaiting_plan_approval", run, reason: undefined };
     }
-    const reason = run.statusReason ?? run.steps.filter((s) => s.status === "failed").map((s) => s.toolResult?.content ?? s.nodeId).map(String).join("; ") ?? "failed";
+    const reason = run.statusReason ?? run.steps.filter((s) => s.status === "failed").map((s) => s.error ?? s.toolResult?.error ?? s.toolResult?.content ?? s.nodeId).map(String).join("; ") ?? "failed";
     if (cancelled) return { status: "cancelled", run, reason: "cancelled by user" };
     const approvals = this.approvals(task.id);
     if (Object.values(approvals).includes(false)) return { status: "rejected", run, reason: `a human rejected the ${approvals[PLAN_GATE] === false ? "plan" : "publication"}` };

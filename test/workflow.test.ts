@@ -50,6 +50,17 @@ describe("contribution workflow (Omega)", () => {
     deps.store.close();
   }, 60_000);
 
+  it("a [final] tool error ends the task as rejected instead of retrying it", () => {
+    const deps = makeDeps(root);
+    deps.store.enqueue({ repo: REPO, issueNumber: 5, title: "x", priority: 1 });
+    const o = new Orchestrator(deps);
+    const classify = (o as unknown as { classify: (t: unknown, r: unknown, c: boolean) => { status: string; reason?: string } }).classify.bind(o);
+    const r = classify(deps.store.get(`${REPO}#5`), { status: "failed", steps: [{ nodeId: "review", status: "failed", error: "[final] review rejected the change: x", toolResult: { ok: false, content: null } }], checkpoints: [] }, false);
+    expect(r.status).toBe("rejected");
+    expect(r.reason).toMatch(/review rejected the change/);
+    deps.store.close();
+  });
+
   it("a rejected plan ends the task without touching code", async () => {
     const deps = makeDeps(root);
     deps.store.enqueue({ repo: REPO, issueNumber: 2, title: "x", priority: 1 });
