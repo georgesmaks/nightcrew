@@ -1,0 +1,8 @@
+node_modules/
+coverage/
+runs/
+.nightcrew/
+.nightcrew-archive/
+apps/pdf-upload/uploads/
+.scannerwork/
+.env

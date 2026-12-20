@@ -1,0 +1,31 @@
+{
+  "name": "nightcrew",
+  "version": "0.1.0",
+  "description": "An autonomous, checkpointed open-source engineering workforce: Omega orchestrates, Tirion codes, SonarQube checks.",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "nightcrew": "node --env-file-if-exists=.env --import tsx src/cli.ts",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@future-agi/omega-core": "^1.8.3",
+    "@future-agi/omega-memory": "^1.8.3",
+    "@future-agi/omega-sdk": "^1.8.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,64 @@
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
+import { git } from "./exec.ts";
+
+export interface Workspace {
+  readonly path: string;
+  readonly branch: string;
+  readonly baseRef: string;
+  readonly baseSha: string;
+}
+
+const safe = (s: string) => s.replace(/[^A-Za-z0-9_.-]+/g, "__");
+
+/**
+ * One bare-ish mirror clone per repository and one git worktree per task on its own feature branch.
+ * The default branch is never checked out for writing. Creation is idempotent, so a resumed task reuses
+ * the worktree (and the commits) its earlier attempt left.
+ */
+export async function ensureWorkspace(root: string, repo: string, cloneUrl: string, defaultBranch: string, issueNumber: number): Promise<Workspace> {
+  const mirror = join(root, "repos", safe(repo));
+  const path = join(root, "worktrees", safe(repo), `issue-${issueNumber}`);
+  const branch = `nightcrew/issue-${issueNumber}`;
+  mkdirSync(join(root, "worktrees", safe(repo)), { recursive: true });
+  if (!existsSync(join(mirror, ".git"))) {
+    mkdirSync(mirror, { recursive: true });
+    await git(mirror, ["clone", "--no-tags", cloneUrl, "."], 600_000);
+  } else {
+    await git(mirror, ["fetch", "--no-tags", "origin", defaultBranch], 600_000);
+  }
+  const baseRef = `origin/${defaultBranch}`;
+  const baseSha = await git(mirror, ["rev-parse", baseRef]);
+  if (!existsSync(path)) {
+    const hasBranch = (await git(mirror, ["branch", "--list", branch])) !== "";
+    await git(mirror, hasBranch ? ["worktree", "add", path, branch] : ["worktree", "add", "-b", branch, path, baseRef]);
+  }
+  const current = await git(path, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  if (current !== branch) throw new Error(`worktree ${path} is on ${current}, expected ${branch}`);
+  if (current === defaultBranch) throw new Error("refusing to work on the default branch");
+  // Keep tool artefacts (scanner work dir, installed dependencies) out of the task's commits.
+  const rel = await git(path, ["rev-parse", "--git-path", "info/exclude"]);
+  const exclude = isAbsolute(rel) ? rel : join(path, rel);
+  const existing = existsSync(exclude) ? readFileSync(exclude, "utf8") : "";
+  if (!existing.includes("# nightcrew")) {
+    mkdirSync(join(exclude, ".."), { recursive: true });
+    appendFileSync(exclude, "\n# nightcrew\n.scannerwork/\nnode_modules/\n__pycache__/\n.pytest_cache/\n");
+  }
+  return { path, branch, baseRef, baseSha };
+}
+
+export async function diffAgainstBase(ws: Workspace): Promise<{ stat: string; patch: string; files: string[] }> {
+  const files = (await git(ws.path, ["diff", "--name-only", ws.baseSha])).split("\n").filter(Boolean);
+  const stat = await git(ws.path, ["diff", "--stat", ws.baseSha]);
+  const patch = await git(ws.path, ["diff", ws.baseSha]);
+  return { stat, patch, files };
+}
+
+/** Commits everything the developer changed; returns the new sha, or undefined if nothing changed. */
+export async function commitAll(ws: Workspace, message: string): Promise<string | undefined> {
+  await git(ws.path, ["add", "-A"]);
+  const staged = await git(ws.path, ["diff", "--cached", "--name-only"]);
+  if (!staged) return undefined;
+  await git(ws.path, ["-c", "user.name=NightCrew", "-c", "user.email=nightcrew@users.noreply.github.com", "commit", "-q", "-m", message]);
+  return git(ws.path, ["rev-parse", "HEAD"]);
+}
