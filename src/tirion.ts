@@ -57,6 +57,15 @@ export interface TirionOutcome<T> {
 /** Set once a provider rejects --output-schema; later turns embed the schema in the prompt instead. */
 let schemaFlagUnsupported = false;
 
+/** Lets a caller restore the fallback decision persisted from an earlier process (saves one failed turn). */
+export function setOutputSchemaUnsupported(value: boolean): void {
+  schemaFlagUnsupported = value;
+}
+
+export function outputSchemaUnsupported(): boolean {
+  return schemaFlagUnsupported;
+}
+
 export async function runTirion<T>(opts: TirionOptions, task: TirionTask<T>): Promise<TirionOutcome<T>> {
   const first = await runTirionOnce(opts, task, !schemaFlagUnsupported);
   if (!first.ok && !schemaFlagUnsupported && /--output-schema is not supported/.test(first.error ?? "")) {

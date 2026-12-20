@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -34,6 +35,43 @@ describe("night shift", () => {
     expect(log.some((l) => l.event === "approval.recorded" && /standing|tester/.test(l.message))).toBe(true);
     deps.store.close();
   }, 60_000);
+
+  const opts = { repos: [] as string[], autoApprovePlans: false, approver: "t", minScore: 60, maxEnqueuePerScan: 1, tickMs: 10, heartbeatMs: 1_000_000 };
+
+  it("honours a duration budget already spent before a restart", async () => {
+    const deps = makeDeps(root);
+    deps.store.setCounter("nightshift_ms", deps.config.maxDurationMs);
+    expect(await new NightShift(deps, new Orchestrator(deps), opts).run()).toBe("duration limit");
+    deps.store.close();
+  });
+
+  it("does not claim work while paused, and resumes on request", async () => {
+    const deps = makeDeps(root);
+    deps.store.setCounter("last_scan_at", Date.now()); // no scan in this test
+    deps.store.enqueue({ repo: REPO, issueNumber: 11, title: "x", priority: 1 });
+    const shift = new NightShift(deps, new Orchestrator(deps), opts);
+    deps.store.requestControl("nightshift", "pause");
+    await shift.tick();
+    expect(deps.store.get(`${REPO}#11`)?.status).toBe("queued");
+    deps.store.requestControl("nightshift", "stop");
+    deps.store.requestControl("nightshift", "resume");
+    await shift.tick();
+    expect(deps.store.counter("paused")).toBe(0);
+    deps.store.close();
+  });
+
+  it("refuses to start while another live worker holds the lock", async () => {
+    const deps = makeDeps(root);
+    const other = spawn("sleep", ["30"]);
+    mkdirSync(deps.config.stateDirAbs, { recursive: true });
+    writeFileSync(join(deps.config.stateDirAbs, "nightshift.lock"), String(other.pid));
+    try {
+      expect(await new NightShift(deps, new Orchestrator(deps), opts).run()).toBe("lock");
+    } finally {
+      other.kill("SIGKILL");
+      deps.store.close();
+    }
+  });
 
   it("re-queues tasks a killed worker left running, keeping their checkpoint", () => {
     const deps = makeDeps(root);

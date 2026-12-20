@@ -10,6 +10,8 @@
     "nightcrew": "node --env-file-if-exists=.env --import tsx src/cli.ts",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
+    "coverage": "vitest run --coverage",
+    "sonar": "npm run coverage && npm run -s nightcrew -- sonar",
     "check": "npm run typecheck && npm test"
   },
   "keywords": [],
@@ -24,6 +26,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"

@@ -31,6 +31,7 @@ Interactive contribution
   retest <task>                         Run the task's tests again in its worktree
   cancel <task>                         Stop the task's active agent (in a running night shift)
   status [task]                         Queue overview, or one task's artifacts and checkpoint
+  sonar [owner/repo]                    SonarQube Cloud analysis of this checkout's main branch (needs SONAR_TOKEN, SONAR_ORGANIZATION)
 
 Autonomous night shift
   nightshift <owner/repo>... [--auto-approve-plans] [--min-score S]
@@ -136,6 +137,14 @@ async function main(argv: string[]): Promise<number> {
       store.saveArtifact(id, "retest", r);
       console.log(`${r.command ?? "(no test command)"}: ${r.ran ? (r.passed ? "PASS" : "FAIL") : r.note}\n${r.outputTail}`);
       return r.passed ? 0 : 1;
+    }
+    case "sonar": {
+      // Analyses this checkout's default branch (main) in SonarQube Cloud and reports the real gate.
+      const repo = rest[0] ?? "pranav7796/nightcrew";
+      const r = await deps.sonar({ repo, dir: process.cwd(), branch: null, changedFiles: [] });
+      store.saveArtifact(`repo:${repo}`, "sonar-main", r);
+      console.log(JSON.stringify({ status: r.status, projectKey: r.projectKey, qualityGate: r.qualityGate, dashboardUrl: r.dashboardUrl, note: r.note }, null, 2));
+      return r.status === "analyzed" && r.qualityGate === "OK" ? 0 : 1;
     }
     case "cancel":
       store.requestControl(taskArg(rest[0], store), "cancel");

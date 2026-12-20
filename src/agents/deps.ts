@@ -2,7 +2,7 @@ import type { Config } from "../config.ts";
 import type { GitHubClient } from "../github.ts";
 import type { SonarConfig } from "../sonar.ts";
 import type { TaskStore } from "../store.ts";
-import { runTirion, type TirionOptions, type TirionOutcome, type TirionTask } from "../tirion.ts";
+import { outputSchemaUnsupported, runTirion, setOutputSchemaUnsupported, type TirionOptions, type TirionOutcome, type TirionTask } from "../tirion.ts";
 import type { SonarReport } from "./schemas.ts";
 
 export type TirionRunner = <T>(task: TirionTask<T>) => Promise<TirionOutcome<T>>;
@@ -27,7 +27,9 @@ export function budgetedTirion(opts: TirionOptions, store: TaskStore, maxModelSt
       return { ok: false, error: `model budget exhausted (${used}/${maxModelSteps} Tirion model steps)`, durationMs: 0 };
     }
     store.bump("tirion_runs");
+    if (store.counter("tirion_output_schema_unsupported") === 1) setOutputSchemaUnsupported(true);
     const outcome = await runTirion(opts, task);
+    if (outputSchemaUnsupported()) store.setFlag("tirion_output_schema_unsupported", true);
     store.bump("tirion_model_steps", outcome.result?.model_steps ?? 1);
     return outcome;
   };

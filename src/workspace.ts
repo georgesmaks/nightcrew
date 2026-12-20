@@ -50,7 +50,8 @@ export async function ensureWorkspace(root: string, repo: string, cloneUrl: stri
 export async function diffAgainstBase(ws: Workspace): Promise<{ stat: string; patch: string; files: string[] }> {
   const files = (await git(ws.path, ["diff", "--name-only", ws.baseSha])).split("\n").filter(Boolean);
   const stat = await git(ws.path, ["diff", "--stat", ws.baseSha]);
-  const patch = await git(ws.path, ["diff", ws.baseSha]);
+  // Fixed a/ b/ prefixes: user config such as diff.mnemonicPrefix must not change how the patch is parsed.
+  const patch = await git(ws.path, ["diff", "--src-prefix=a/", "--dst-prefix=b/", ws.baseSha]);
   return { stat, patch, files };
 }
 
