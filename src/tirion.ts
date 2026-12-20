@@ -54,7 +54,42 @@ export interface TirionOutcome<T> {
  * Runs one headless Tirion turn. Nothing here fabricates success: a non-zero exit, a timeout, a missing
  * or schema-invalid answer all come back as `ok: false` with the reason.
  */
+/** Set once a provider rejects --output-schema; later turns embed the schema in the prompt instead. */
+let schemaFlagUnsupported = false;
+
 export async function runTirion<T>(opts: TirionOptions, task: TirionTask<T>): Promise<TirionOutcome<T>> {
+  const first = await runTirionOnce(opts, task, !schemaFlagUnsupported);
+  if (!first.ok && !schemaFlagUnsupported && /--output-schema is not supported/.test(first.error ?? "")) {
+    schemaFlagUnsupported = true;
+    logger.warn("tirion.schema_fallback", "provider does not support --output-schema; validating JSON from the answer instead", { agent: task.agent, taskId: task.taskId });
+    return runTirionOnce(opts, task, false);
+  }
+  return first;
+}
+
+/** The prompt suffix used when the schema cannot be enforced by Tirion itself. */
+export function schemaInstructions(jsonSchema: Record<string, unknown>): string {
+  return `Your final message must be exactly one JSON object matching this JSON Schema, with no prose before or after it (a single \`\`\`json fence is allowed):\n${JSON.stringify(jsonSchema)}`;
+}
+
+/** Extracts the JSON answer from a final message: the whole text, a fenced block, or the last {...} span. */
+export function extractJson(text: string): unknown {
+  const t = text.trim();
+  const candidates = [t, ...[...t.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map((m) => m[1]!.trim()).reverse()];
+  const open = t.indexOf("{");
+  const close = t.lastIndexOf("}");
+  if (open !== -1 && close > open) candidates.push(t.slice(open, close + 1));
+  for (const c of candidates) {
+    try {
+      return JSON.parse(c);
+    } catch {
+      /* try the next shape */
+    }
+  }
+  throw new Error("final answer contains no parseable JSON object");
+}
+
+async function runTirionOnce<T>(opts: TirionOptions, task: TirionTask<T>, useSchemaFlag: boolean): Promise<TirionOutcome<T>> {
   const dir = mkdtempSync(join(tmpdir(), "nightcrew-tirion-"));
   const answerFile = join(dir, "answer.json");
   const resultFile = join(dir, "result.json");
@@ -62,7 +97,7 @@ export async function runTirion<T>(opts: TirionOptions, task: TirionTask<T>): Pr
   writeFileSync(schemaFile, JSON.stringify(task.jsonSchema));
   const args = [
     "-C", task.cwd,
-    "--prompt", task.prompt,
+    "--prompt", useSchemaFlag ? task.prompt : `${task.prompt}\n\n${schemaInstructions(task.jsonSchema)}`,
     "--mode", task.mode,
     "--access", "workspace",
     "--prompt-permission-mode", opts.permissionMode ?? "allow-and-record",
@@ -73,9 +108,9 @@ export async function runTirion<T>(opts: TirionOptions, task: TirionTask<T>): Pr
     "--quiet",
     "--format", "result-json",
     "--result-file", resultFile,
-    "--output-last-message", answerFile,
-    "--output-schema", `@${schemaFile}`
+    "--output-last-message", answerFile
   ];
+  if (useSchemaFlag) args.push("--output-schema", `@${schemaFile}`);
   if (opts.model) args.push("--build-base-model", opts.model);
   logger.info("tirion.start", `${task.mode} turn in ${task.cwd}`, { agent: task.agent, taskId: task.taskId });
   try {
@@ -89,7 +124,13 @@ export async function runTirion<T>(opts: TirionOptions, task: TirionTask<T>): Pr
     }
     const raw = readOr(answerFile);
     if (!raw?.trim()) return fail(task, { ...base, error: "Tirion produced no final answer" });
-    const parsed = task.outputSchema.safeParse(JSON.parse(raw));
+    let json: unknown;
+    try {
+      json = extractJson(raw);
+    } catch (err) {
+      return fail(task, { ...base, error: `Tirion answer was not JSON: ${err instanceof Error ? err.message : String(err)}` });
+    }
+    const parsed = task.outputSchema.safeParse(json);
     if (!parsed.success) return fail(task, { ...base, error: `Tirion answer failed validation: ${parsed.error.message.slice(0, 400)}` });
     logger.info("tirion.done", `ok in ${Math.round(r.durationMs / 1000)}s, ${result.tools?.calls ?? 0} tool calls, ${result.model_steps ?? 0} model steps`, { agent: task.agent, taskId: task.taskId });
     return { ok: true, output: parsed.data, ...base };

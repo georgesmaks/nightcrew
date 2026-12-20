@@ -6,7 +6,7 @@ import { detectInjection, redact, redactValue, registerSecret, scrubbedEnv, untr
 import { TaskStore } from "../src/store.ts";
 import { assessIssue, mentionedFiles } from "../src/agents/issueResearcher.ts";
 import { buildRepoMap } from "../src/agents/repoAnalyst.ts";
-import { parseResult } from "../src/tirion.ts";
+import { extractJson, parseResult } from "../src/tirion.ts";
 import type { Issue } from "../src/github.ts";
 
 describe("security", () => {
@@ -136,5 +136,12 @@ describe("Tirion result parsing", () => {
     expect(r?.exit_code).toBe(1);
     expect(r?.error).toBe("boom");
     expect(parseResult("not json")).toBeUndefined();
+  });
+
+  it("extracts a JSON answer when the provider cannot enforce --output-schema", () => {
+    expect(extractJson('{"a":1}')).toEqual({ a: 1 });
+    expect(extractJson('Here you go:\n```json\n{"a":2}\n```')).toEqual({ a: 2 });
+    expect(extractJson('Result: {"a":{"b":3}} done')).toEqual({ a: { b: 3 } });
+    expect(() => extractJson("no json here")).toThrow(/no parseable JSON/);
   });
 });
