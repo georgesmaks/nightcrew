@@ -11,6 +11,8 @@ export interface SonarConfig {
   /** Explicit key; otherwise SonarQube Cloud's default for GitHub imports, `<owner>_<repo>`. */
   readonly projectKey?: string;
   readonly timeoutMs: number;
+  /** Scanner cache/JRE directory (SONAR_USER_HOME); defaults to the scanner's ~/.sonar. */
+  readonly userHome?: string;
 }
 
 export const defaultProjectKey = (repo: string) => repo.replace("/", "_");
@@ -69,7 +71,7 @@ export async function analyze(cfg: SonarConfig, input: { repo: string; dir: stri
   if (input.branch) args.push(`-Dsonar.branch.name=${input.branch}`);
   logger.info("sonar.scan", `analyzing ${projectKey}${input.branch ? ` branch ${input.branch}` : ""}`, { agent: "sonarqube" });
   // The token travels in the environment (SONAR_TOKEN), never on the command line.
-  const r = await run("npx", args, { cwd: input.dir, timeoutMs: cfg.timeoutMs, env: { ...scrubbedEnv(), SONAR_TOKEN: cfg.token }, signal: input.signal });
+  const r = await run("npx", args, { cwd: input.dir, timeoutMs: cfg.timeoutMs, env: { ...scrubbedEnv(), ...(cfg.userHome ? { SONAR_USER_HOME: cfg.userHome } : {}), SONAR_TOKEN: cfg.token }, signal: input.signal });
   const scanFailed = r.code !== 0 && !/QUALITY GATE STATUS: FAILED/i.test(r.stdout + r.stderr);
   if (scanFailed) {
     return { status: "failed", projectKey, branch: input.branch, qualityGate: null, findingsInChangedFiles: [], dashboardUrl, note: `scanner exited ${r.code}${r.timedOut ? " (timeout)" : ""}: ${(r.stderr || r.stdout).trim().slice(-600)}` };

@@ -53,6 +53,7 @@ describe("night shift", () => {
     deps.store.requestControl("nightshift", "pause");
     await shift.tick();
     expect(deps.store.get(`${REPO}#11`)?.status).toBe("queued");
+    deps.store.update(`${REPO}#11`, { status: "cancelled" }); // keep the resumed tick from starting a workflow after the store closes
     deps.store.requestControl("nightshift", "stop");
     deps.store.requestControl("nightshift", "resume");
     await shift.tick();

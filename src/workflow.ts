@@ -162,25 +162,69 @@ export class Orchestrator {
       save("quality", await this.qualityLoop(taskId, prepared, investigation, signal))
     );
 
-    reg("nc_review", "Reviewer Agent with one revision round.", z.object({ taskId: z.string(), prepared: PreparedSchema, investigation: InvestigationSchema, quality: QualityReportSchema }), async ({ prepared, investigation, quality }) => {
-      let review = save("review", await invokeBounded<unknown, Review>(agent("code.review"), { prepared, investigation, quality }, taskId, signal));
-      if (!review.approved) {
-        const actionable = review.findings.filter((f) => f.severity === "blocker" || f.severity === "major").map((f) => `${f.file ? `${f.file}: ` : ""}${f.detail}`);
-        const failed = review.checks.filter((c) => !c.passed).map((c) => `${c.name}: ${c.detail}`);
-        logger.warn("review.rejected", `round 1 rejected; sending ${actionable.length + failed.length} finding(s) back to the developer`, { taskId, agent: "reviewer-agent" });
-        const feedback: Feedback = { failingTests: null, sonarFindings: [], reviewFindings: [...failed, ...actionable] };
-        save("revision", await invokeBounded<unknown, DevReport>(agent("code.modify"), { prepared, investigation, iteration: 99, feedback }, taskId, signal));
-        const requality = save("quality", await this.qualityLoop(taskId, prepared, investigation, signal));
-        review = save("review", await invokeBounded<unknown, Review>(agent("code.review"), { prepared, investigation, quality: requality }, taskId, signal));
-      }
-      if (!review.approved) throw new FinalError(`review rejected the change: ${review.summary}`);
-      return review;
-    });
-
-    reg("nc_publish", "Push the branch and open a draft PR (idempotent).", z.object({ taskId: z.string(), prepared: PreparedSchema, review: ReviewSchema }), async ({ prepared, review }) =>
-      save("publish", await publish(deps, prepared, review))
+    reg("nc_review", "Reviewer Agent with one revision round.", z.object({ taskId: z.string(), prepared: PreparedSchema, investigation: InvestigationSchema, quality: QualityReportSchema }), async ({ prepared, investigation, quality }) =>
+      this.reviewWithRevision(taskId, prepared, investigation, quality, signal)
     );
+
+    reg("nc_publish", "Push the branch and open a draft PR (idempotent).", z.object({ taskId: z.string(), prepared: PreparedSchema, review: ReviewSchema }), async ({ prepared, review }) => {
+      // A `recheck` after the gate may have produced a newer review than the checkpoint holds; publish the latest.
+      const latest = ReviewSchema.safeParse(deps.store.artifacts(taskId).review?.value);
+      return save("publish", await publish(deps, prepared, latest.success ? latest.data : review));
+    });
     return r;
+  }
+
+  /** Reviewer Agent, with one revision round through the Developer Agent when it rejects. */
+  private async reviewWithRevision(taskId: string, prepared: Prepared, investigation: Investigation, quality: QualityReport, signal: AbortSignal): Promise<Review> {
+    const save = <T>(step: string, value: T): T => (this.deps.store.saveArtifact(taskId, step, value), value);
+    const agent = (cap: (typeof TASK_CAPABILITIES)[number]) => this.registry.forCapability(cap);
+    let review = save("review", await invokeBounded<unknown, Review>(agent("code.review"), { prepared, investigation, quality }, taskId, signal));
+    if (!review.approved) {
+      const actionable = review.findings.filter((f) => f.severity === "blocker" || f.severity === "major").map((f) => `${f.file ? `${f.file}: ` : ""}${f.detail}`);
+      const failed = review.checks.filter((c) => !c.passed).map((c) => `${c.name}: ${c.detail}`);
+      logger.warn("review.rejected", `round 1 rejected; sending ${actionable.length + failed.length} finding(s) back to the developer`, { taskId, agent: "reviewer-agent" });
+      const feedback: Feedback = { failingTests: null, sonarFindings: [], reviewFindings: [...failed, ...actionable] };
+      save("revision", await invokeBounded<unknown, DevReport>(agent("code.modify"), { prepared, investigation, iteration: 99, feedback }, taskId, signal));
+      const requality = save("quality", await this.qualityLoop(taskId, prepared, investigation, signal));
+      review = save("review", await invokeBounded<unknown, Review>(agent("code.review"), { prepared, investigation, quality: requality }, taskId, signal));
+    }
+    if (!review.approved) throw new FinalError(`review rejected the change: ${review.summary}`);
+    return review;
+  }
+
+  /**
+   * Re-runs quality (tests → SonarQube → findings to the Developer Agent → rescan) and review for a task
+   * already waiting at the publish gate, e.g. because SonarQube was configured after it got there. The
+   * Omega checkpoint is left at the gate: publishing still needs `approve`, and an interrupted recheck
+   * is re-queued by recovery and simply returns to the same gate.
+   */
+  async recheck(taskId: string): Promise<{ status: TaskStatus; review?: Review; quality?: QualityReport; reason?: string }> {
+    const task = this.deps.store.get(taskId);
+    if (!task) throw new Error(`no task ${taskId}`);
+    if (task.status !== "awaiting_publish_approval") throw new Error(`task ${taskId} is ${task.status}; recheck needs awaiting_publish_approval`);
+    const art = this.deps.store.artifacts(taskId);
+    const prepared = PreparedSchema.parse(art.prepare?.value);
+    const investigation = InvestigationSchema.parse(art.investigate?.value);
+    const controller = new AbortController();
+    this.active.set(taskId, controller);
+    this.deps.store.update(taskId, { status: "running" });
+    logger.info("recheck.start", "re-running quality and review at the publish gate; the gate itself is unchanged", { taskId });
+    try {
+      const quality = await this.qualityLoop(taskId, prepared, investigation, controller.signal);
+      this.deps.store.saveArtifact(taskId, "quality", quality);
+      const review = await this.reviewWithRevision(taskId, prepared, investigation, quality, controller.signal);
+      this.deps.store.update(taskId, { status: "awaiting_publish_approval", error: null });
+      logger.info("recheck.done", `review approved; back at the publish gate (Sonar gate ${quality.finalSonar.qualityGate ?? quality.finalSonar.status})`, { taskId });
+      return { status: "awaiting_publish_approval", review, quality };
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      const status: TaskStatus = /\[final\]/.test(reason) ? "rejected" : "awaiting_publish_approval";
+      this.deps.store.update(taskId, { status, error: reason });
+      logger.warn("recheck.failed", `${status}: ${reason}`, { taskId });
+      return { status, reason };
+    } finally {
+      if (this.active.get(taskId) === controller) this.active.delete(taskId);
+    }
   }
 
   async prepare(taskId: string): Promise<Prepared> {

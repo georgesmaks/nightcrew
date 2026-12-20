@@ -17,7 +17,8 @@ export function createDeps(config: Config, env: NodeJS.ProcessEnv = process.env)
     organization: config.sonarOrganization,
     host: config.sonarHost,
     projectKey: env.NIGHTCREW_SONAR_PROJECT_KEY || undefined,
-    timeoutMs: Number(env.NIGHTCREW_SONAR_TIMEOUT_MS ?? 600_000)
+    timeoutMs: Number(env.NIGHTCREW_SONAR_TIMEOUT_MS ?? 600_000),
+    userHome: env.SONAR_USER_HOME || join(config.stateDirAbs, "sonar-home")
   };
   return {
     config,

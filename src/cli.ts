@@ -31,6 +31,7 @@ Interactive contribution
   retest <task>                         Run the task's tests again in its worktree
   cancel <task>                         Stop the task's active agent (in a running night shift)
   status [task]                         Queue overview, or one task's artifacts and checkpoint
+  recheck <task>                        Re-run tests, SonarQube (with fixes) and review for a task at the publish gate
   sonar [owner/repo]                    SonarQube Cloud analysis of this checkout's main branch (needs SONAR_TOKEN, SONAR_ORGANIZATION)
 
 Autonomous night shift
@@ -137,6 +138,18 @@ async function main(argv: string[]): Promise<number> {
       store.saveArtifact(id, "retest", r);
       console.log(`${r.command ?? "(no test command)"}: ${r.ran ? (r.passed ? "PASS" : "FAIL") : r.note}\n${r.outputTail}`);
       return r.passed ? 0 : 1;
+    }
+    case "recheck": {
+      const id = taskArg(rest[0], store);
+      const r = await new Orchestrator(deps).recheck(id);
+      const s = r.quality?.finalSonar;
+      console.log(`${id}: ${r.status}${r.reason ? ` (${r.reason})` : ""}`);
+      if (r.quality) {
+        for (const it of r.quality.iterations) console.log(`  iteration ${it.iteration}: tests ${it.tests.passed ? "PASS" : "FAIL"}, sonar ${it.sonar.status} gate=${it.sonar.qualityGate} findings=${it.sonar.findingsInChangedFiles.map((f) => `${f.rule}@${f.file}:${f.line}`).join(", ") || "none"}${it.fix ? ` → developer fix ${it.fix.commit?.slice(0, 7)}` : ""}`);
+        console.log(`  final sonar: ${s?.status} gate=${s?.qualityGate} ${s?.dashboardUrl ?? ""}`);
+      }
+      if (r.review) console.log(`  review: ${r.review.approved ? "approved" : "rejected"}: ${r.review.summary.slice(0, 300)}`);
+      return r.status === "awaiting_publish_approval" && !r.reason ? 0 : 1;
     }
     case "sonar": {
       // Analyses this checkout's default branch (main) in SonarQube Cloud and reports the real gate.

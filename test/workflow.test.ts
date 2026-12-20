@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,6 +47,33 @@ describe("contribution workflow (Omega)", () => {
     expect(review.checks.find((c) => c.name.startsWith("tests pass"))?.passed).toBe(true);
     // The change is committed on the feature branch, never on main.
     expect(await git(prepared.workspace.path, ["rev-parse", "--abbrev-ref", "HEAD"])).toBe("nightcrew/issue-1");
+    deps.store.close();
+  }, 60_000);
+
+  it("recheck at the publish gate sends a Sonar finding to the developer, rescans, re-reviews, and keeps the gate", async () => {
+    const deps = makeDeps(root);
+    deps.store.enqueue({ repo: REPO, issueNumber: 6, title: "x", priority: 1 });
+    const taskId = `${REPO}#6`;
+    const o = new Orchestrator(deps);
+    await o.advance(taskId);
+    o.decide(taskId, PLAN_GATE, true, "ok", "tester");
+    expect((await o.advance(taskId)).status).toBe("awaiting_publish_approval");
+    const checkpointBefore = deps.store.get(taskId)!.checkpoint;
+    // A finding the first analysis could not see (Sonar was not configured then): commit a smell on the branch.
+    const p = deps.store.artifacts(taskId).prepare!.value as Prepared;
+    writeFileSync(join(p.workspace.path, "math.js"), "export const add = (a, b) => { var unused = 1; return a + b; };\n");
+    await git(p.workspace.path, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "smell"]);
+    const devBefore = count("tirion", "developer-agent");
+
+    const r = await o.recheck(taskId);
+    expect(r.status).toBe("awaiting_publish_approval");
+    expect(r.quality!.iterations[0]!.sonar.findingsInChangedFiles.map((f) => f.rule)).toEqual(["javascript:S1481"]);
+    expect(r.quality!.iterations[0]!.fix?.commit).toBeTruthy();
+    expect(r.quality!.finalSonar.findingsInChangedFiles).toEqual([]);
+    expect(r.quality!.converged).toBe(true);
+    expect(r.review!.approved).toBe(true);
+    expect(count("tirion", "developer-agent")).toBe(devBefore + 1);
+    expect(deps.store.get(taskId)!.checkpoint).toBe(checkpointBefore); // still waiting at the publish gate
     deps.store.close();
   }, 60_000);
 
