@@ -182,7 +182,7 @@ export class Orchestrator {
     const failedChecks = review.checks.filter((c) => !c.passed);
     if (!review.approved && failedChecks.length > 0 && failedChecks.every((c) => c.name === SONAR_ANALYSIS_CHECK)) {
       // Not the change's fault and not fixable by the developer: leave the task unverified, never rejected.
-      throw new Error(`SonarQube analysis unavailable, so the change is unverified (not a code finding): ${failedChecks[0]!.detail.slice(-300)}`);
+      throw new Error(`SonarQube analysis unavailable, so the change is unverified (not a code finding): ${failedChecks[0]!.detail.slice(0, 300)}`);
     }
     if (!review.approved) {
       const actionable = review.findings.filter((f) => f.severity === "blocker" || f.severity === "major").map((f) => `${f.file ? `${f.file}: ` : ""}${f.detail}`);
