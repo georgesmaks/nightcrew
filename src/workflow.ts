@@ -20,7 +20,7 @@ import { logger } from "./log.ts";
 import { publish } from "./publish.ts";
 import { detectCommands, runTests } from "./testRunner.ts";
 import { ensureWorkspace } from "./workspace.ts";
-import { diffAgainstBase } from "./workspace.ts";
+import { diffAgainstBase, syncWithBase } from "./workspace.ts";
 import type { TaskRow, TaskStatus } from "./store.ts";
 import { AgentRegistry } from "./agents/registry.ts";
 import { invokeAgent, type AgentDefinition } from "./agents/types.ts";
@@ -215,6 +215,8 @@ export class Orchestrator {
     this.deps.store.update(taskId, { status: "running" });
     logger.info("recheck.start", "re-running quality and review at the publish gate; the gate itself is unchanged", { taskId });
     try {
+      const synced = await syncWithBase(prepared.workspace);
+      if (synced.merged) logger.info("recheck.synced", `merged ${synced.behind} new commit(s) from ${prepared.workspace.baseRef} into ${prepared.workspace.branch}`, { taskId });
       const quality = await this.qualityLoop(taskId, prepared, investigation, controller.signal);
       this.deps.store.saveArtifact(taskId, "quality", quality);
       const review = await this.reviewWithRevision(taskId, prepared, investigation, quality, controller.signal);
@@ -270,13 +272,14 @@ export class Orchestrator {
       const changed = (await diffAgainstBase(prepared.workspace)).files;
       const sonar = await this.deps.sonar({ repo: prepared.repo, dir: prepared.workspace.path, branch: prepared.workspace.branch, changedFiles: changed, signal });
       const actionable = sonar.findingsInChangedFiles.filter((f) => f.severity !== "INFO");
-      const clean = (tests.passed || !tests.ran) && actionable.length === 0;
+      const gateFailures = sonar.status === "analyzed" && sonar.qualityGate !== "OK" ? (sonar.failedConditions?.length ? sonar.failedConditions : [`quality gate ${sonar.qualityGate}`]) : [];
+      const clean = (tests.passed || !tests.ran) && actionable.length === 0 && gateFailures.length === 0;
       if (clean || i >= max) {
         iterations.push({ iteration: i, tests, sonar, fix: null });
         return { iterations, finalTests: tests, finalSonar: sonar, converged: clean };
       }
-      logger.info("quality.feedback", `iteration ${i}: ${tests.passed ? "" : "failing tests; "}${actionable.length} SonarQube finding(s) → developer`, { taskId });
-      const feedback: Feedback = { failingTests: tests.passed ? null : tests.outputTail, sonarFindings: actionable, reviewFindings: [] };
+      logger.info("quality.feedback", `iteration ${i}: ${tests.passed ? "" : "failing tests; "}${actionable.length} SonarQube finding(s)${gateFailures.length ? `; gate: ${gateFailures.join("; ")}` : ""} → developer`, { taskId });
+      const feedback: Feedback = { failingTests: tests.passed ? null : tests.outputTail, sonarFindings: actionable, reviewFindings: [], qualityGateFailures: gateFailures };
       const fix = DevReportSchema.parse(await invokeBounded(this.registry.forCapability("code.modify"), { prepared, investigation, iteration: i + 1, feedback }, taskId, signal));
       iterations.push({ iteration: i, tests, sonar, fix });
       this.deps.store.saveArtifact(taskId, `fix-${i + 1}`, fix);

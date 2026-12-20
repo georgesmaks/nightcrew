@@ -66,6 +66,8 @@ export const SonarReportSchema = z.object({
   branch: z.string().nullable(),
   qualityGate: z.string().nullable(),
   findingsInChangedFiles: z.array(SonarFindingSchema),
+  /** Quality gate conditions that failed, e.g. "new_coverage 0.0 < 80". */
+  failedConditions: z.array(z.string()).optional(),
   dashboardUrl: z.string().nullable(),
   note: z.string().nullable()
 });

@@ -95,6 +95,49 @@ describe("contribution workflow (Omega)", () => {
     deps.store.close();
   }, 60_000);
 
+  it("recheck merges new main commits, feeds a failing quality gate to the developer, and the reviewer checks the gate", async () => {
+    const deps = makeDeps(root);
+    deps.store.enqueue({ repo: REPO, issueNumber: 8, title: "x", priority: 1 });
+    const taskId = `${REPO}#8`;
+    const o = new Orchestrator(deps);
+    await o.advance(taskId);
+    o.decide(taskId, PLAN_GATE, true, "ok", "tester");
+    expect((await o.advance(taskId)).status).toBe("awaiting_publish_approval");
+    // main moves on after the task branched.
+    const other = join(root, "other");
+    await git(root, ["clone", "-q", join(root, "origin.git"), other]);
+    writeFileSync(join(other, "README.md"), "docs\n");
+    await git(other, ["add", "README.md"]);
+    await git(other, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "docs"]);
+    await git(other, ["push", "-q", "origin", "main"]);
+
+    let scans = 0;
+    const prompts: string[] = [];
+    const gated = new Orchestrator({
+      ...deps,
+      sonar: async ({ branch, changedFiles }) => {
+        scans++;
+        expect(changedFiles).not.toContain("README.md"); // merged-in main commits are not the task's change
+        return scans === 1
+          ? { status: "analyzed", projectKey: "acme_calc", branch, qualityGate: "ERROR", findingsInChangedFiles: [], failedConditions: ["new_coverage is 0.0 (fails when < 80)"], dashboardUrl: null, note: null }
+          : { status: "analyzed", projectKey: "acme_calc", branch, qualityGate: "OK", findingsInChangedFiles: [], failedConditions: [], dashboardUrl: null, note: null };
+      },
+      tirion: async (task) => {
+        if (task.agent === "developer-agent") prompts.push(task.prompt);
+        return deps.tirion(task);
+      }
+    });
+    const r = await gated.recheck(taskId);
+    expect(r.status).toBe("awaiting_publish_approval");
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toMatch(/quality gate FAILS[\s\S]*new_coverage is 0\.0/);
+    expect(r.quality!.converged).toBe(true);
+    expect(r.review!.checks.find((c) => c.name === "SonarQube quality gate passes")?.passed).toBe(true);
+    const p = deps.store.artifacts(taskId).prepare!.value as Prepared;
+    expect(await git(p.workspace.path, ["log", "--oneline", "-1", "--", "README.md"])).toMatch(/docs/);
+    deps.store.close();
+  }, 60_000);
+
   it("a [final] tool error ends the task as rejected instead of retrying it", () => {
     const deps = makeDeps(root);
     deps.store.enqueue({ repo: REPO, issueNumber: 5, title: "x", priority: 1 });

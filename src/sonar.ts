@@ -22,7 +22,13 @@ const Issues = z.object({
     z.object({ key: z.string(), rule: z.string(), severity: z.string().optional(), type: z.string().optional(), component: z.string(), line: z.number().optional(), message: z.string() })
   )
 });
-const Gate = z.object({ projectStatus: z.object({ status: z.string() }) });
+const Gate = z.object({
+  projectStatus: z.object({
+    status: z.string(),
+    conditions: z.array(z.object({ status: z.string(), metricKey: z.string(), actualValue: z.string().optional(), comparator: z.string().optional(), errorThreshold: z.string().optional() })).optional()
+  })
+});
+const COMPARATOR: Record<string, string> = { LT: "<", GT: ">", EQ: "=", NE: "!=" };
 
 async function api<T>(cfg: SonarConfig, path: string, schema: z.ZodType<T>): Promise<T> {
   const res = await fetch(`${cfg.host}${path}`, { headers: { Authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(30_000) });
@@ -44,10 +50,15 @@ export async function fetchFindings(cfg: SonarConfig, projectKey: string, branch
     .filter((f) => f.file !== null && wanted.has(f.file));
 }
 
-export async function qualityGate(cfg: SonarConfig, projectKey: string, branch: string | null): Promise<string> {
+/** The gate status and every failed condition, phrased as "metric actual must not be <comparator> threshold". */
+export async function qualityGate(cfg: SonarConfig, projectKey: string, branch: string | null): Promise<{ status: string; failed: string[] }> {
   const q = new URLSearchParams({ projectKey });
   if (branch) q.set("branch", branch);
-  return (await api(cfg, `/api/qualitygates/project_status?${q}`, Gate)).projectStatus.status;
+  const s = (await api(cfg, `/api/qualitygates/project_status?${q}`, Gate)).projectStatus;
+  const failed = (s.conditions ?? [])
+    .filter((c) => c.status === "ERROR")
+    .map((c) => `${c.metricKey} is ${c.actualValue ?? "?"} (fails when ${COMPARATOR[c.comparator ?? ""] ?? c.comparator} ${c.errorThreshold})`);
+  return { status: s.status, failed };
 }
 
 /**
@@ -80,8 +91,8 @@ export async function analyze(cfg: SonarConfig, input: { repo: string; dir: stri
   }
   try {
     const [gate, findings] = await Promise.all([qualityGate(cfg, projectKey, input.branch), fetchFindings(cfg, projectKey, input.branch, input.changedFiles)]);
-    logger.info("sonar.result", `quality gate ${gate}, ${findings.length} open finding(s) in changed files`, { agent: "sonarqube" });
-    return { status: "analyzed", projectKey, branch: input.branch, qualityGate: gate, findingsInChangedFiles: findings, dashboardUrl, note: null };
+    logger.info("sonar.result", `quality gate ${gate.status}${gate.failed.length ? ` (${gate.failed.join("; ")})` : ""}, ${findings.length} open finding(s) in changed files`, { agent: "sonarqube" });
+    return { status: "analyzed", projectKey, branch: input.branch, qualityGate: gate.status, findingsInChangedFiles: findings, failedConditions: gate.failed, dashboardUrl, note: null };
   } catch (err) {
     return { status: "failed", projectKey, branch: input.branch, qualityGate: null, findingsInChangedFiles: [], dashboardUrl, note: err instanceof Error ? err.message : String(err) };
   }

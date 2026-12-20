@@ -79,6 +79,7 @@ export function createReviewer(deps: WorkforceDeps): AgentDefinition<ReviewInput
       if (s.status === "analyzed") {
         const blocking = s.findingsInChangedFiles.filter((f) => BLOCKING_SONAR.test(f.severity));
         checks.push({ name: "SonarQube: no blocker/critical issues in changed files", passed: blocking.length === 0, detail: `${s.findingsInChangedFiles.length} open, ${blocking.length} blocking; gate ${s.qualityGate}` });
+        checks.push({ name: "SonarQube quality gate passes", passed: s.qualityGate === "OK", detail: s.qualityGate === "OK" ? "OK" : `${s.qualityGate}: ${s.failedConditions?.join("; ") || "no condition details"}` });
         for (const f of s.findingsInChangedFiles) findings.push({ severity: BLOCKING_SONAR.test(f.severity) ? "blocker" : "minor", file: f.file, detail: `SonarQube ${f.rule}: ${f.message}` });
       } else {
         checks.push({ name: SONAR_ANALYSIS_CHECK, passed: s.status !== "failed", detail: s.note ?? s.status });

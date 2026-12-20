@@ -13,7 +13,8 @@ const TirionDevAnswer = z.object({ summary: z.string(), testsAdded: z.array(z.st
 export const FeedbackSchema = z.object({
   failingTests: z.string().nullable(),
   sonarFindings: z.array(SonarFindingSchema),
-  reviewFindings: z.array(z.string())
+  reviewFindings: z.array(z.string()),
+  qualityGateFailures: z.array(z.string()).optional()
 });
 export type Feedback = z.infer<typeof FeedbackSchema>;
 
@@ -21,6 +22,7 @@ export function developerPrompt(p: Prepared, inv: Investigation, notes: readonly
   const fb: string[] = [];
   if (feedback?.failingTests) fb.push(`The test suite currently FAILS. Fix the cause (not the test expectations unless they are wrong):\n${untrusted("test-output", feedback.failingTests, 4000)}`);
   if (feedback?.sonarFindings.length) fb.push(`SonarQube Cloud reported these open issues in files you changed. Fix each one properly (no suppression comments, no rule exclusions):\n${feedback.sonarFindings.map(fmtFinding).join("\n")}`);
+  if (feedback?.qualityGateFailures?.length) fb.push(`The SonarQube Cloud quality gate FAILS on this branch. Address each failed condition in the code you changed (for coverage: add meaningful tests that exercise the new lines; never lower thresholds or exclude files):\n${feedback.qualityGateFailures.map((f) => `- ${f}`).join("\n")}`);
   if (feedback?.reviewFindings.length) fb.push(`The independent reviewer requested changes:\n${feedback.reviewFindings.map((f) => `- ${f}`).join("\n")}`);
   return [
     `You are NightCrew's Developer Agent. Implement the approved plan for issue #${p.issue.number} of ${p.repo} in this checkout (branch ${p.workspace.branch}).`,
