@@ -74,7 +74,9 @@ export async function analyze(cfg: SonarConfig, input: { repo: string; dir: stri
   const r = await run("npx", args, { cwd: input.dir, timeoutMs: cfg.timeoutMs, env: { ...scrubbedEnv(), ...(cfg.userHome ? { SONAR_USER_HOME: cfg.userHome } : {}), SONAR_TOKEN: cfg.token }, signal: input.signal });
   const scanFailed = r.code !== 0 && !/QUALITY GATE STATUS: FAILED/i.test(r.stdout + r.stderr);
   if (scanFailed) {
-    return { status: "failed", projectKey, branch: input.branch, qualityGate: null, findingsInChangedFiles: [], dashboardUrl, note: `scanner exited ${r.code}${r.timedOut ? " (timeout)" : ""}: ${(r.stderr || r.stdout).trim().slice(-600)}` };
+    const planLimit = /not allowed to access data from non main branches/i.test(r.stdout + r.stderr);
+    const prefix = planLimit ? "SonarQube Cloud: this organization's plan does not allow analysis of non-main branches; " : "";
+    return { status: "failed", projectKey, branch: input.branch, qualityGate: null, findingsInChangedFiles: [], dashboardUrl, note: `${prefix}scanner exited ${r.code}${r.timedOut ? " (timeout)" : ""}: ${(r.stderr || r.stdout).trim().slice(-600)}` };
   }
   try {
     const [gate, findings] = await Promise.all([qualityGate(cfg, projectKey, input.branch), fetchFindings(cfg, projectKey, input.branch, input.changedFiles)]);

@@ -27,7 +27,7 @@ import { invokeAgent, type AgentDefinition } from "./agents/types.ts";
 import type { WorkforceDeps } from "./agents/deps.ts";
 import { createInvestigator } from "./agents/investigator.ts";
 import { createDeveloper, type Feedback } from "./agents/developer.ts";
-import { createReviewer } from "./agents/reviewer.ts";
+import { SONAR_ANALYSIS_CHECK, createReviewer } from "./agents/reviewer.ts";
 import {
   DevReportSchema,
   InvestigationSchema,
@@ -169,7 +169,7 @@ export class Orchestrator {
     reg("nc_publish", "Push the branch and open a draft PR (idempotent).", z.object({ taskId: z.string(), prepared: PreparedSchema, review: ReviewSchema }), async ({ prepared, review }) => {
       // A `recheck` after the gate may have produced a newer review than the checkpoint holds; publish the latest.
       const latest = ReviewSchema.safeParse(deps.store.artifacts(taskId).review?.value);
-      return save("publish", await publish(deps, prepared, latest.success ? latest.data : review));
+      return save("publish", await publish(deps, prepared, latest.success && latest.data.approved ? latest.data : review));
     });
     return r;
   }
@@ -179,6 +179,11 @@ export class Orchestrator {
     const save = <T>(step: string, value: T): T => (this.deps.store.saveArtifact(taskId, step, value), value);
     const agent = (cap: (typeof TASK_CAPABILITIES)[number]) => this.registry.forCapability(cap);
     let review = save("review", await invokeBounded<unknown, Review>(agent("code.review"), { prepared, investigation, quality }, taskId, signal));
+    const failedChecks = review.checks.filter((c) => !c.passed);
+    if (!review.approved && failedChecks.length > 0 && failedChecks.every((c) => c.name === SONAR_ANALYSIS_CHECK)) {
+      // Not the change's fault and not fixable by the developer: leave the task unverified, never rejected.
+      throw new Error(`SonarQube analysis unavailable, so the change is unverified (not a code finding): ${failedChecks[0]!.detail.slice(-300)}`);
+    }
     if (!review.approved) {
       const actionable = review.findings.filter((f) => f.severity === "blocker" || f.severity === "major").map((f) => `${f.file ? `${f.file}: ` : ""}${f.detail}`);
       const failed = review.checks.filter((c) => !c.passed).map((c) => `${c.name}: ${c.detail}`);

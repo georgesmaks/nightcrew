@@ -77,6 +77,24 @@ describe("contribution workflow (Omega)", () => {
     deps.store.close();
   }, 60_000);
 
+  it("recheck leaves the task at the publish gate, unrejected and without a developer run, when SonarQube cannot analyse", async () => {
+    const deps = makeDeps(root);
+    deps.store.enqueue({ repo: REPO, issueNumber: 7, title: "x", priority: 1 });
+    const taskId = `${REPO}#7`;
+    const o = new Orchestrator(deps);
+    await o.advance(taskId);
+    o.decide(taskId, PLAN_GATE, true, "ok", "tester");
+    expect((await o.advance(taskId)).status).toBe("awaiting_publish_approval");
+    const devBefore = count("tirion", "developer-agent");
+    const broken = new Orchestrator({ ...deps, sonar: async ({ branch }) => ({ status: "failed", projectKey: "acme_calc", branch, qualityGate: null, findingsInChangedFiles: [], dashboardUrl: null, note: "not allowed to access data from non main branches" }) });
+    const r = await broken.recheck(taskId);
+    expect(r.status).toBe("awaiting_publish_approval");
+    expect(r.reason).toMatch(/SonarQube analysis unavailable/);
+    expect(count("tirion", "developer-agent")).toBe(devBefore);
+    expect(deps.store.get(taskId)!.status).toBe("awaiting_publish_approval");
+    deps.store.close();
+  }, 60_000);
+
   it("a [final] tool error ends the task as rejected instead of retrying it", () => {
     const deps = makeDeps(root);
     deps.store.enqueue({ repo: REPO, issueNumber: 5, title: "x", priority: 1 });

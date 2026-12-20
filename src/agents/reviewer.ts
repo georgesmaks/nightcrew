@@ -40,6 +40,9 @@ export function secretCheck(patch: string): { blocking: string[]; fixtures: Arra
   return { blocking, fixtures };
 }
 
+/** The check that fails when SonarQube could not analyse at all (infrastructure, not a code finding). */
+export const SONAR_ANALYSIS_CHECK = "SonarQube analysis";
+
 type ReviewInput = { prepared: z.infer<typeof PreparedSchema>; investigation: z.infer<typeof InvestigationSchema>; quality: z.infer<typeof QualityReportSchema> };
 
 export function createReviewer(deps: WorkforceDeps): AgentDefinition<ReviewInput, Review> {
@@ -78,7 +81,7 @@ export function createReviewer(deps: WorkforceDeps): AgentDefinition<ReviewInput
         checks.push({ name: "SonarQube: no blocker/critical issues in changed files", passed: blocking.length === 0, detail: `${s.findingsInChangedFiles.length} open, ${blocking.length} blocking; gate ${s.qualityGate}` });
         for (const f of s.findingsInChangedFiles) findings.push({ severity: BLOCKING_SONAR.test(f.severity) ? "blocker" : "minor", file: f.file, detail: `SonarQube ${f.rule}: ${f.message}` });
       } else {
-        checks.push({ name: "SonarQube analysis", passed: s.status !== "failed", detail: s.note ?? s.status });
+        checks.push({ name: SONAR_ANALYSIS_CHECK, passed: s.status !== "failed", detail: s.note ?? s.status });
         if (s.status === "not_configured") findings.push({ severity: "info", file: null, detail: "SonarQube was not configured, so no static analysis backs this change" });
       }
 
