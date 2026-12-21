@@ -1,5 +1,5 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { git } from "./exec.ts";
 
 export interface Workspace {
@@ -28,6 +28,7 @@ export async function ensureWorkspace(root: string, repo: string, cloneUrl: stri
     await git(mirror, ["fetch", "--no-tags", "origin", defaultBranch], 600_000);
   }
   const baseRef = `origin/${defaultBranch}`;
+  await advanceLocalBase(mirror, defaultBranch);
   const baseSha = await git(mirror, ["rev-parse", baseRef]);
   if (!existsSync(path)) {
     const hasBranch = (await git(mirror, ["branch", "--list", branch])) !== "";
@@ -36,15 +37,36 @@ export async function ensureWorkspace(root: string, repo: string, cloneUrl: stri
   const current = await git(path, ["rev-parse", "--abbrev-ref", "HEAD"]);
   if (current !== branch) throw new Error(`worktree ${path} is on ${current}, expected ${branch}`);
   if (current === defaultBranch) throw new Error("refusing to work on the default branch");
-  // Keep tool artefacts (scanner work dir, installed dependencies) out of the task's commits.
+  await excludeArtefacts(path);
+  return { path, branch, baseRef, baseSha };
+}
+
+/**
+ * Tool artefacts kept out of the task's commits: scanner work dir, installed dependencies, coverage, and the
+ * Node/tsx compile caches that tools write into the checkout when their temp dir points there.
+ */
+const ARTEFACTS = [".scannerwork/", "node_modules/", "coverage/", "__pycache__/", ".pytest_cache/", "node-compile-cache/", "tsx-cache-*/"];
+
+/** Adds every missing artefact pattern to the worktree's exclude file, so older worktrees pick up new ones. */
+async function excludeArtefacts(path: string): Promise<void> {
   const rel = await git(path, ["rev-parse", "--git-path", "info/exclude"]);
   const exclude = isAbsolute(rel) ? rel : join(path, rel);
-  const existing = existsSync(exclude) ? readFileSync(exclude, "utf8") : "";
-  if (!existing.includes("# nightcrew")) {
-    mkdirSync(join(exclude, ".."), { recursive: true });
-    appendFileSync(exclude, "\n# nightcrew\n.scannerwork/\nnode_modules/\ncoverage/\n__pycache__/\n.pytest_cache/\n");
-  }
-  return { path, branch, baseRef, baseSha };
+  const existing = existsSync(exclude) ? readFileSync(exclude, "utf8").split("\n") : [];
+  const missing = ARTEFACTS.filter((p) => !existing.includes(p));
+  if (!missing.length) return;
+  mkdirSync(dirname(exclude), { recursive: true });
+  appendFileSync(exclude, `\n${existing.includes("# nightcrew") ? "" : "# nightcrew\n"}${missing.join("\n")}\n`);
+}
+
+/**
+ * Fast-forwards the mirror's local default branch to the fetched remote one. SonarQube's scanner computes a
+ * branch's new code against the local `refs/heads/<default>` when it exists, so a stale local branch makes the
+ * default branch's own later commits count as the task's new code. Never moves the branch other than forward.
+ */
+async function advanceLocalBase(mirror: string, defaultBranch: string): Promise<void> {
+  const head = await git(mirror, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  if (head === defaultBranch) await git(mirror, ["merge", "--ff-only", "-q", `origin/${defaultBranch}`]);
+  else await git(mirror, ["fetch", "-q", ".", `refs/remotes/origin/${defaultBranch}:refs/heads/${defaultBranch}`]);
 }
 
 /** The task's own change: diffed from where the branch meets the default branch, so merged-in main commits are not counted. */
@@ -62,7 +84,11 @@ export async function diffAgainstBase(ws: Workspace): Promise<{ stat: string; pa
  * never rewritten). A conflict aborts the merge and throws, leaving the branch as it was.
  */
 export async function syncWithBase(ws: Workspace): Promise<{ merged: boolean; behind: number }> {
-  await git(ws.path, ["fetch", "--no-tags", "origin", ws.baseRef.replace(/^origin\//, "")], 600_000);
+  const defaultBranch = ws.baseRef.replace(/^origin\//, "");
+  await git(ws.path, ["fetch", "--no-tags", "origin", defaultBranch], 600_000);
+  const commonDir = await git(ws.path, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  await advanceLocalBase(dirname(commonDir), defaultBranch);
+  await excludeArtefacts(ws.path);
   const behind = Number(await git(ws.path, ["rev-list", "--count", `HEAD..${ws.baseRef}`]));
   if (!behind) return { merged: false, behind: 0 };
   try {

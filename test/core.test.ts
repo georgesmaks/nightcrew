@@ -9,6 +9,10 @@ import { buildRepoMap } from "../src/agents/repoAnalyst.ts";
 import { extractJson, parseResult } from "../src/tirion.ts";
 import { secretCheck } from "../src/agents/reviewer.ts";
 import type { Issue } from "../src/github.ts";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { commitAll, ensureWorkspace, syncWithBase } from "../src/workspace.ts";
+import { makeOrigin } from "./fixtures/harness.ts";
 
 describe("security", () => {
   it("redacts registered secrets and known token shapes", () => {
@@ -52,6 +56,48 @@ describe("reviewer secret check", () => {
 
   it("ignores removed lines", () => {
     expect(secretCheck(`+++ b/src/a.ts\n-const k = "${fake}"\n`)).toEqual({ blocking: [], fixtures: [] });
+  });
+});
+
+describe("workspace", () => {
+  let dir: string;
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  const git = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, encoding: "utf8" }).trim();
+
+  it("keeps the mirror's local default branch at the remote one, so SonarQube diffs new code against current main", async () => {
+    dir = mkdtempSync(join(tmpdir(), "nc-ws-"));
+    const origin = makeOrigin(dir);
+    const root = join(dir, "work");
+    const ws = await ensureWorkspace(root, "acme/calc", origin, "main", 1);
+    // main moves on after the mirror was cloned
+    const other = join(dir, "other");
+    execFileSync("git", ["clone", "-q", origin, other]);
+    writeFileSync(join(other, "later.js"), "export const x = 1;\n");
+    git(other, "add", "-A");
+    git(other, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "later");
+    git(other, "push", "-q", "origin", "main");
+    const tip = git(other, "rev-parse", "HEAD");
+    const mirror = join(root, "repos", "acme__calc");
+    expect(git(mirror, "rev-parse", "main")).not.toBe(tip);
+    expect(await syncWithBase(ws)).toEqual({ merged: true, behind: 1 });
+    expect(git(mirror, "rev-parse", "main")).toBe(tip);
+    expect(git(mirror, "status", "--short")).toBe("");
+    // a later prepare of another task does the same on its own fetch
+    await ensureWorkspace(root, "acme/calc", origin, "main", 2);
+    expect(git(mirror, "rev-parse", "main")).toBe(tip);
+  });
+
+  it("never commits Node or tsx compile caches written into the checkout", async () => {
+    dir = mkdtempSync(join(tmpdir(), "nc-ws-"));
+    const ws = await ensureWorkspace(join(dir, "work"), "acme/calc", makeOrigin(dir), "main", 1);
+    for (const d of ["node-compile-cache/v26-x64", "tsx-cache-1000/17978-abc"]) {
+      mkdirSync(join(ws.path, d), { recursive: true });
+      writeFileSync(join(ws.path, d, "entry"), "cache");
+    }
+    expect(await commitAll(ws, "nothing real")).toBeUndefined();
+    writeFileSync(join(ws.path, "math.js"), "export const add = (a, b) => a + b;\n");
+    await commitAll(ws, "fix");
+    expect(git(ws.path, "show", "--name-only", "--format=", "HEAD")).toBe("math.js");
   });
 });
 
