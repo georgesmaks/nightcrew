@@ -1,0 +1,56 @@
+2026-12-20T19:08:29.380Z INFO  recheck.start (pranav7796/nightcrew#2) re-running quality and review at the publish gate; the gate itself is unchanged
+2026-12-20T19:08:30.198Z WARN  recheck.failed (pranav7796/nightcrew#2) awaiting_publish_approval: could not merge origin/main into nightcrew/issue-2 (conflict); branch left unchanged: git -c failed (1): Recorded preimage for 'src/workflow.ts'
+pranav7796/nightcrew#2: awaiting_publish_approval (could not merge origin/main into nightcrew/issue-2 (conflict); branch left unchanged: git -c failed (1): Recorded preimage for 'src/workflow.ts')
+Issue #2 recheck exit: 1
+2026-12-20T19:08:35.567Z INFO  nightshift.start  repos=pranav7796/nightcrew autoApprovePlans=false limits: duration=21600000ms tasks=12 modelSteps=180 concurrency=1 retries=1
+2026-12-20T19:08:35.586Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T19:08:39.685Z INFO  scan.done [issue-researcher] pranav7796/nightcrew: scanned 3 open issue(s), 1 suitable, 2 excluded, 0 newly queued (min score 60)
+2026-12-20T19:08:39.686Z INFO  nightshift.idle  no eligible queued work (1 task(s) wait for human approval); next scan at 2026-12-20T19:38:35.587Z
+2026-12-20T19:18:36.367Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T19:28:38.205Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T19:38:39.989Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T19:38:43.948Z INFO  scan.done [issue-researcher] pranav7796/nightcrew: scanned 3 open issue(s), 1 suitable, 2 excluded, 0 newly queued (min score 60)
+2026-12-20T19:48:40.768Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T19:58:42.564Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T20:08:44.404Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T20:08:48.966Z INFO  scan.done [issue-researcher] pranav7796/nightcrew: scanned 3 open issue(s), 1 suitable, 2 excluded, 0 newly queued (min score 60)
+2026-12-20T20:18:45.697Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T20:28:47.488Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T20:38:49.330Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T20:38:53.249Z INFO  scan.done [issue-researcher] pranav7796/nightcrew: scanned 3 open issue(s), 1 suitable, 2 excluded, 0 newly queued (min score 60)
+2026-12-20T20:48:50.027Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T20:58:51.855Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T21:08:53.670Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T21:08:57.673Z INFO  scan.done [issue-researcher] pranav7796/nightcrew: scanned 3 open issue(s), 1 suitable, 2 excluded, 0 newly queued (min score 60)
+2026-12-20T21:18:54.467Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T21:28:56.276Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T21:38:58.128Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T21:39:02.079Z INFO  scan.done [issue-researcher] pranav7796/nightcrew: scanned 3 open issue(s), 1 suitable, 2 excluded, 0 newly queued (min score 60)
+2026-12-20T21:48:58.869Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T21:59:00.702Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T22:09:02.518Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T22:09:06.377Z INFO  scan.done [issue-researcher] pranav7796/nightcrew: scanned 3 open issue(s), 1 suitable, 2 excluded, 0 newly queued (min score 60)
+2026-12-20T22:19:03.172Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T22:29:05.032Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T22:39:06.786Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T22:39:10.665Z INFO  scan.done [issue-researcher] pranav7796/nightcrew: scanned 3 open issue(s), 1 suitable, 2 excluded, 0 newly queued (min score 60)
+2026-12-20T22:49:07.405Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T22:59:09.223Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T23:09:11.027Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T23:09:14.978Z INFO  scan.done [issue-researcher] pranav7796/nightcrew: scanned 3 open issue(s), 1 suitable, 2 excluded, 0 newly queued (min score 60)
+2026-12-20T23:19:11.764Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T23:29:13.595Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T23:39:15.460Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T23:39:19.768Z INFO  scan.done [issue-researcher] pranav7796/nightcrew: scanned 3 open issue(s), 1 suitable, 2 excluded, 0 newly queued (min score 60)
+2026-12-20T23:49:16.529Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-20T23:59:18.333Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-21T00:09:20.162Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-21T00:09:23.948Z INFO  scan.done [issue-researcher] pranav7796/nightcrew: scanned 3 open issue(s), 1 suitable, 2 excluded, 0 newly queued (min score 60)
+2026-12-21T00:19:20.763Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-21T00:29:22.570Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-21T00:39:24.389Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-21T00:39:28.193Z INFO  scan.done [issue-researcher] pranav7796/nightcrew: scanned 3 open issue(s), 1 suitable, 2 excluded, 0 newly queued (min score 60)
+2026-12-21T00:49:25.014Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-21T00:59:26.846Z INFO  nightshift.heartbeat  queued=0 running=0 awaiting_plan=0 awaiting_publish=1 succeeded=0 failed=0 rejected=2 paused=false modelSteps=121/180
+2026-12-21T01:08:43.473Z INFO  nightshift.draining  stopping (duration limit); waiting for 0 active task(s)
+2026-12-21T01:08:43.474Z INFO  nightshift.stop  stopped: duration limit; elapsed 360 min; 0 task(s) finished

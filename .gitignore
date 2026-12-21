@@ -1,6 +1,7 @@
 node_modules/
 coverage/
-runs/
+/runs/*
+!/runs/overnight-chatgpt.log
 .nightcrew/
 .nightcrew-archive/
 apps/pdf-upload/uploads/
