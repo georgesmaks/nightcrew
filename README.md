@@ -4,6 +4,8 @@ An autonomous, checkpointed open-source engineering workforce for GSoC aspirants
 checkpoints the workflow, **Tirion** does the coding, **SonarQube Cloud** checks quality, and a human approves
 the plan before any file changes and approves every publish.
 
+**AI tools used during development:** Tirion, Claude, and ChatGPT. Tirion is the coding agent that NightCrew invokes in its workflow.
+
 ## Workflow (one Omega graph per task)
 
 ```
